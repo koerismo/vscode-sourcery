@@ -1,16 +1,8 @@
-import * as path from 'path';
 import * as vscode from 'vscode';
 import { VpkSystem } from 'sfs-js';
-import { VSCodeSystem } from 'sfs-js/dist/fs.vsc.js';
+import { VSCodeSystem } from 'sfs-js/vsc';
 import { modFilesystem } from './mod-mount.js';
 import { outConsole } from './extension.js';
-
-// function cleanPath(path: string): [string, string, string] {
-// 	const m = path.match(RE_PATH);
-// 	if (!m) return ['/', path, ''];
-// 	if (!m[1].length) m[1] = '/';
-// 	return [m[1], m[2], m[3]];
-// }
 
 export let vpkFileSystemProvider!: VpkFileSystemProvider;
 

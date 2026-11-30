@@ -1,5 +1,5 @@
 import { JsonSet } from 'fast-vdf';
-import { parse } from 'fast-vdf/dist/core.js';
+import { parse } from 'fast-vdf/core';
 
 export class ParsedVmt<V = string | JsonSet<string>> {
 	constructor(

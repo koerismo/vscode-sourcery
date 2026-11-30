@@ -577,3 +577,14 @@ export class KeyValuesFormattingProvider implements vscode.DocumentFormattingEdi
 		return textEdits;
 	}
 }
+
+export default function register(context: vscode.ExtensionContext): vscode.Disposable[] {
+	return [
+		KeyValuesHoverProvider.register(),
+		KeyValuesTokenProvider.register(),
+		KeyValuesCompletionProvider.register(),
+		KeyValuesSymbolProvider.register(),
+		KeyValuesFormattingProvider.register(),
+		KeyValuesSchemaHandler.register(context),
+	];
+}

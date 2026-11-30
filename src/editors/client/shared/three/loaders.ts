@@ -1,9 +1,9 @@
 import * as Three from 'three';
 import { json as parseToJson } from 'fast-vdf';
-import { ImageDataLike } from './imagelike.js';
+import { type ImageDataLike } from './imagelike.js';
 import { VEncodedImageData, VFormats, Vtf } from 'vtf-js';
 import { assert } from './utils.js';
-import '../../shared/index.js';
+import '@client/shared';
 
 // import { SourceModelLoader } from 'source-engine-model-loader/src/SourceModelLoader.js';
 // declare const SourceModelLoader: typeof Three.Loader;

@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
 
-import { outConsole } from '../../../extension.js';
-import { HOST_PORT, HOST_AUTH } from '../../../mod-server.js';
+import { outConsole } from '@root/extension.js';
+// import { HOST_PORT, HOST_AUTH } from '@root/mod-server.js';
+// import type { EditorMeta } from './meta.js';
+// import HtmlShell from './shell.html';
 
-import { EditorMeta } from '../../shared/meta.js';
-import HtmlShell from './shell.html';
+import { setupShell } from './shell.js';
 
-export function hashUri(uri: vscode.Uri): string {
+export function hashUriPath(uri: vscode.Uri): string {
 	return uri.scheme + '\x01' + uri.authority + '\x01' + uri.path;
 }
 
@@ -27,6 +28,12 @@ type CommonNotImplemented =
 	'backupCustomDocument' |
 	'revertCustomDocument';
 
+export interface OnMessageEvent<D extends vscode.CustomDocument, T> {
+	document: D;
+	message: T;
+}
+
+type ValueOf<T> = T[keyof T];
 
 export class CommonEditorProvider<
 	EditorDocument extends BaseCustomDocument = BaseCustomDocument,
@@ -45,7 +52,7 @@ export class CommonEditorProvider<
 	) {
 		if (this.currentProvider)
 			outConsole.warn(
-				`Registering ${this.constructor.name} panel twice! Tag a programmer!`,
+				`Registering ${this.name} (${viewTypeId}) panel twice! Tag a programmer!`,
 			);
 
 		this.currentProvider = new this(context);
@@ -68,29 +75,42 @@ export class CommonEditorProvider<
 	protected readonly context: vscode.ExtensionContext;
 	protected sessions: Record<string, SessionContext> = {};
 
-	readonly _onDidChangeCustomDocumentEmitter = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<EditorDocument>>();
-	readonly onDidChangeCustomDocument = this._onDidChangeCustomDocumentEmitter.event;
+	readonly _onDidChangeCustomDocumentEmitter = new vscode.EventEmitter<
+		| vscode.CustomDocumentEditEvent<EditorDocument>
+		| vscode.CustomDocumentContentChangeEvent<EditorDocument>
+	>();
+
+	get onDidChangeCustomDocument() {
+		return this._onDidChangeCustomDocumentEmitter.event;
+	}
+
+	readonly _onDidGetMessageEmitter = new vscode.EventEmitter<OnMessageEvent<EditorDocument, ClientMsg>>();
+	get onDidGetMessage() { return this._onDidGetMessageEmitter.event }
 
 	constructor(context: vscode.ExtensionContext) {
 		this.context = context;
 	}
 
 	dispose() {
+		this._onDidChangeCustomDocumentEmitter.dispose();
+		this._onDidGetMessageEmitter.dispose();
 		for (const k in this.sessions)
 			this.sessions[k].webviewPanel.dispose();
 	}
 
 	getSession(uri: vscode.Uri): SessionContext | undefined {
-		const sid = uri.toString(true);
+		const sid = hashUriPath(uri);
 		if (sid in this.sessions) return this.sessions[sid];
 	}
 
 	initSession(uri: vscode.Uri, webviewPanel: vscode.WebviewPanel) {
-		this.sessions[hashUri(uri)] = { webviewPanel } as SessionContext;
+		console.log('session init:', hashUriPath(uri));
+		this.sessions[hashUriPath(uri)] = { webviewPanel } as SessionContext;
 	}
 
 	clearSession(uri: vscode.Uri) {
-		const sid = uri.toString(true);
+		console.log('session deinit:', hashUriPath(uri));
+		const sid = hashUriPath(uri);
 		if (!(sid in this.sessions)) throw `Attempted to clear nonexistent session ${uri.toString(true)}`;
 		delete this.sessions[sid];
 	}
@@ -101,25 +121,42 @@ export class CommonEditorProvider<
 		return session.webviewPanel.webview.postMessage(msg);
 	}
 
-	onMessage(uri: vscode.Uri, msg: ClientMsg) {
-		throw 'not implemented!';
+	awaitMessage<T>(filterUri: vscode.Uri, filterParams: T, timeout=200): Promise<OnMessageEvent<EditorDocument, ClientMsg & T>> {
+		return new Promise((resolve, reject) => {
+			let listener: vscode.Disposable;
+
+			const timeoutEvent = setTimeout(() => {
+				listener.dispose();
+				reject('awaitMessage expired without response');
+			}, timeout);
+
+			listener = this.onDidGetMessage((event) => {
+				if (hashUriPath(filterUri) !== hashUriPath(event.document.uri)) return;
+				for (const key in filterParams) {
+					const k = event.message[key as unknown as keyof ClientMsg];
+					const v = filterParams[key] as unknown as ValueOf<ClientMsg>;
+					if (k !== v) return;
+				}
+
+				if (typeof timeoutEvent === 'object' && 'close' in timeoutEvent) timeoutEvent.close();
+				clearTimeout(timeoutEvent);
+
+				listener.dispose();
+				resolve(event as any);
+			});
+		});
 	}
 
-	getHtml(view: vscode.Webview, html?: string) {
-		if (!html) throw 'getHtml should be overridden!';
+	onMessage(document: EditorDocument, msg: ClientMsg) {
+		throw 'onMessage not implemented!';
+	}
 
-		const editorMeta: EditorMeta = {
-			authorization: HOST_AUTH,
-			port: HOST_PORT.toString(),
-			root: view.asWebviewUri(this.context.extensionUri).toString(),
-		};
+	getHtml(): string {
+		throw 'getHtml not implemented!';
+	}
 
-		return HtmlShell
-			.replaceAll('$META$', JSON.stringify(editorMeta))
-			.replaceAll('$ROOT$', editorMeta.root)
-			.replaceAll('$CSP$', view.cspSource)
-			.replaceAll('$HOST_PORT$', HOST_PORT.toString())
-			.replace('$BODY$', html);
+	getBundleName(): string {
+		throw 'getBundleName not implemented!';
 	}
 
 	async resolveCustomEditor(
@@ -127,24 +164,17 @@ export class CommonEditorProvider<
 		webviewPanel: vscode.WebviewPanel,
 		token: vscode.CancellationToken,
 	): Promise<void> {
-
-		webviewPanel.webview.options = {
-			localResourceRoots: [
-				vscode.Uri.joinPath(this.context.extensionUri, 'dist/public'),
-				vscode.Uri.joinPath(this.context.extensionUri, 'public'),
-			],
-			enableScripts: true,
-		};
-
 		this.initSession(document.uri, webviewPanel);
+		
 		webviewPanel.onDidDispose(() => {
 			this.clearSession(document.uri);
 		});
 
-		webviewPanel.webview.onDidReceiveMessage(msg => {
-			this.onMessage(document.uri, msg);
+		webviewPanel.webview.onDidReceiveMessage(message => {
+			this._onDidGetMessageEmitter.fire({ document, message })
+			this.onMessage(document, message);
 		});
 
-		webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
+		setupShell(this.context, webviewPanel, { bundleName: this.getBundleName(), html: this.getHtml() })
 	}
 }

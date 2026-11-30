@@ -1,4 +1,5 @@
 {
+	"extends": "@tsconfig/svelte",
 	"compilerOptions": {
 		"target": "ESNext",
 		"lib": ["ESNext", "DOM"],
@@ -8,6 +9,10 @@
 		"allowJs": true,
 		"noEmit": true,
 		"strict": true,
+		"paths": {
+			"@server/*": ["../server/*"],
+			"@client/*": ["../client/*"]
+		}
 	},
 	"include": ["./**/*"]
 }

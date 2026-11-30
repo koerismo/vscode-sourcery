@@ -165,12 +165,12 @@ export class ValveDetailDocument implements vscode.CustomDocument {
 	}
 }
 
-export class ValveDetailEditorProvider implements vscode.CustomEditorProvider {
+export class VDetailEditorProvider implements vscode.CustomEditorProvider {
 	private readonly context: vscode.ExtensionContext;
 	private sessions: Record<string, vscode.WebviewPanel> = {};
 	private askListener?: vscode.Disposable;
 	
-	static editor: ValveDetailEditorProvider;
+	static editor: VDetailEditorProvider;
 
 	static register(context: vscode.ExtensionContext) {
 		this.editor = new this(context);

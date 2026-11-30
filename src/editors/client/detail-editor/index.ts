@@ -1,3 +1,4 @@
+// @ts-expect-error no types
 import '../../../../node_modules/@vscode/codicons/dist/codicon.css';
 import '../shared/index.js';
 import './viewport.js';
@@ -7,15 +8,15 @@ import * as Viewport from './viewport.js';
 import { provideVSCodeDesignSystem, vsCodeButton, vsCodeCheckbox, vsCodeDropdown, vsCodeOption } from '@vscode/webview-ui-toolkit';
 provideVSCodeDesignSystem().register(vsCodeButton(), vsCodeCheckbox(), vsCodeDropdown(), vsCodeOption());
 
-import { Detail, DetailFile, DetailGroup, DetailKind, DetailMessage, DetailMessageAskData, DetailOrientation, DetailProp } from './detail-file.js';
+import type { Detail, DetailFile, DetailGroup, DetailMessage, DetailMessageAskData, DetailProp } from './detail-file.js';
+import { DetailKind, DetailOrientation } from './detail-file.js';
 import { EditTableElement } from './edit-table.js';
 import { EditNumberElement } from './edit-number.js';
 import { EditPropElement } from './edit-detailprop.js';
-import { Bound, BoundEditorElement } from './bound-editor.js';
+import { type Bound, BoundEditorElement } from './bound-editor.js';
 import * as Loaders from '../shared/three/loaders.js';
-import { ImageDataLike } from '../shared/three/imagelike.js';
+import type { ImageDataLike } from '../shared/three/imagelike.js';
 
-// declare function acquireVsCodeApi(): { postMessage(message: any): void };
 const vscode = acquireVsCodeApi();
 
 /* ================================ ELEMENT SETUP ================================ */
@@ -31,7 +32,7 @@ type_table.setFormat([
 	{ title: 'Name',    property: 'type',    type: 'text',   width: '100%' },
 	{ title: 'Density', property: 'density', type: 'float',  width: 'auto', min: 0, max: 1_000_000 },
 ]);
- 
+
 const group_table = document.querySelector<EditTableElement>('#table-groups')!;
 group_table.setFormat([
 	{ title: 'Name',    property: 'name',    type: 'text',   width: '100%' },

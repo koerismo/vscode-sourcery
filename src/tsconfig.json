@@ -2,11 +2,16 @@
 	"compilerOptions": {
 		"target": "ES2022",
 		"lib": ["ES2022"],
-		"module": "nodenext",
-		"moduleResolution": "nodenext",
+		"module": "esnext",
+		"moduleResolution": "bundler",
 		"types": ["node"],
 		"noEmit": true,
-		"strict": true
+		"strict": true,
+		"paths": {
+			"@root/*": ["./*"],
+			"@server/*": ["./src/editors/server/*"],
+			"@client/*": ["./src/editors/client/*"],
+		}
 	},
 	"include": ["./**/*"],
 	"exclude": ["./editors/client/"]

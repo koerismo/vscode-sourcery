@@ -4,19 +4,19 @@ import { sveltePreprocess } from 'svelte-preprocess';
 import { argv } from 'node:process';
 
 const isProd = argv.includes('--prod');
+const isMinify = true;
 
-console.log('———————————————— Building extension... ————————————————');
-
-await esbuild.build({
+const context_ext = await esbuild.context({
 	logLevel: 'info',
 	sourceRoot: './src/',
 	outdir: './dist/',
 	external: ['vscode', 'node:*', 'os', 'path', 'fs'],
 	resolveExtensions: ['.js', '.ts'],
 	sourcemap: 'linked',
+	platform: 'node',
 	sourcesContent: !isProd,
 	bundle: true,
-	minify: true,
+	minify: isMinify,
 	format: 'cjs',
 	entryPoints: {
 		'extension': 'src/extension.ts',
@@ -27,19 +27,17 @@ await esbuild.build({
 	}
 });
 
-console.log('————————————————  Building webview...  ————————————————');
-
-await esbuild.build({
+const context_webview = await esbuild.context({
 	logLevel: 'info',
 	sourceRoot: './src/webview/',
 	outdir: './dist/public/',
 	external: ['vscode'],
 	resolveExtensions: ['.js', '.ts'],
-	sourcemap: 'linked',
+	sourcemap: 'external',
 	sourcesContent: !isProd,
 	splitting: true,
 	bundle: true,
-	minify: true,
+	minify: isMinify,
 	format: 'esm',
 	entryPoints: {
 		'detail-editor': 'src/editors/client/detail-editor/index.ts',
@@ -59,4 +57,26 @@ await esbuild.build({
 	]
 });
 
-console.log('Done! :3');
+async function printResults(result: esbuild.BuildResult): Promise<void> {
+	const out = [
+		...await esbuild.formatMessages(result.errors, { kind: 'error' }),
+		...await esbuild.formatMessages(result.warnings, { kind: 'warning' })
+	];
+	console.log(out.join('\n'));
+}
+
+if (process.argv.includes('--watch')) {
+	context_ext.watch();
+	context_webview.watch();
+} else {
+	console.log('———————————————— Building extension... ————————————————');
+	const results_ext = await context_ext.rebuild();
+	await printResults(results_ext);
+	console.log('————————————————  Building webview...  ————————————————');
+	const results_web = await context_webview.rebuild();
+	await printResults(results_web);
+	console.log('Done! :3');
+	
+	await context_ext.dispose();
+	await context_webview.dispose();
+}

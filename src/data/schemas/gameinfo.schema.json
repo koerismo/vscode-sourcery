@@ -1,0 +1,27 @@
+{
+	"title": "GameInfo",
+	"type": "object",
+	"properties": {
+		"GameInfo": {
+			"type": "object",
+			"required": ["Game", "GameData", "FileSystem"],
+			"properties": {
+				"Game": { "type": "string" },
+				"GameData": { "type": "string", "format": "path" },
+				"FileSystem": {
+					"type": "object",
+					"properties": {
+						"SteamAppId": { "type": "string" },
+						"SearchPaths": { "type": "object" }
+					}
+				},
+				"mount": {
+					"type": "object",
+					"properties": {
+						"prop": { "type": "string" }
+					}
+				}
+			}
+		}
+	}
+}

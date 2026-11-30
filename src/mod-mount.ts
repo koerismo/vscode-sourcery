@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { workspace, Uri, FileStat, FileType, Disposable } from 'vscode';
 import { GameSystem, ReadableFileSystem, SteamCache } from 'sfs-js';
-import { NodeSystem } from 'sfs-js/dist/fs.node.js';
+import { NodeSystem } from 'sfs-js/node';
 
 import { GetStringRegKey } from '@vscode/windows-registry';
 import { platform as getPlatform } from 'node:os';

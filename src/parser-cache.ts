@@ -11,7 +11,7 @@ export abstract class ParserCache<T> implements Disposable {
 	}
 
 	dispose() {
-		this.disposables.map(x => x.dispose());
+		this.disposables.forEach(x => x.dispose());
 	}
 
 	onDocumentClosed(document: TextDocument) {

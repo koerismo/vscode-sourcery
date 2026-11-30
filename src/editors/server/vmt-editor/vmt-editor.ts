@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { MountServerManager, HOST_PORT } from '../mod-server.js';
+import { MountServerManager, HOST_PORT } from '@root/mod-server.js';
 import EditorHTML from './editor.html';
 
 export class ValveMaterialEditorProvider implements vscode.CustomTextEditorProvider {

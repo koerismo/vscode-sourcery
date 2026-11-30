@@ -4,20 +4,19 @@ import { MountServerManager } from './mod-server.js';
 
 import { VpkFileSystemProvider } from './vpk-provider.js';
 import { ModFilesystemProvider } from './mod-mount.js';
-// import { VmtAutocompleteProvider, VmtCodeActionProvider, VmtLinkProvider, VmtChangeListener } from './vmt/vmt-provider.js';
-// import { ValveMaterialEditorProvider } from './vmt/vmt-editor.js';
-import { ValveTextureEditorProvider } from './vtf/vtf-editor.js';
-import { ValveDetailEditorProvider } from './detail/detail-editor.js';
-import { ValveModelEditorProvider } from './mdl/mdl-editor.js';
-import { MaterialBrowserManager } from './vmt/vmt-browser.js';
+
+import { VtfEditorProvider } from './editors/server/vtf-editor/index.js';
+import { VmtBrowserView } from './editors/server/vmt-browser/index.js';
+
+import { VDetailEditorProvider } from './detail/detail-editor.js';
+import { VModelEditorProvider } from './mdl/mdl-editor.js';
 
 // Set up node-native compression methods
 import './vtf/vtf-setup.js';
 
 // Language defs
-import { KeyValuesCompletionProvider, KeyValuesHoverProvider, KeyValuesSymbolProvider, KeyValuesTokenProvider, KeyValuesFormattingProvider } from './kv/kv-document.js';
-import { KeyValuesSchemaHandler } from './kv/kv-schema.js';
-import { VmtSemanticTokensProvider, VmtHoverProvider, VmtSchemaHandler, VmtCompletionProvider, VmtLinkProvider, VmtCodeActionProvider } from './vmt/vmt-document.js';
+import registerKv from './kv/kv-document.js';
+import registerVmt from './vmt/vmt-document.js';
 
 // Commands
 import { copyFiles } from './commands/copy-utils.js';
@@ -36,14 +35,14 @@ function formatDT() {
 }
 export const outChannel = vscode.window.createOutputChannel('Sourcery', 'log');
 export const outConsole = {
-	log(message?: any, ...optionalParams: any[]) {
-		outChannel.appendLine([formatDT(), '[info]', message, ...optionalParams].join(' '));
+	log(...args: any[]) {
+		outChannel.appendLine([formatDT(), '[info]', ...args].join(' '));
 	},
-	warn(message?: any, ...optionalParams: any[]) {
-		outChannel.appendLine([formatDT(), '[warning]', message, ...optionalParams].join(' '));
+	warn(...args: any[]) {
+		outChannel.appendLine([formatDT(), '[warning]', ...args].join(' '));
 	},
-	error(message?: any, ...optionalParams: any[]) {
-		outChannel.appendLine([formatDT(), '[error]', message, ...optionalParams].join(' '));
+	error(...args: any[]) {
+		outChannel.appendLine([formatDT(), '[error]', ...args].join(' '));
 	}
 } as const;
 
@@ -55,37 +54,23 @@ export function activate(context: vscode.ExtensionContext) {
 
 	// Register providers
 	context.subscriptions.push(
+		VpkFileSystemProvider.register(),
+		ModFilesystemProvider.register(),
+
 		// Common server for sharing mod:// resources with webviews
 		MountServerManager.register(context),
 
 		// generic KeyValues data
-		KeyValuesHoverProvider.register(),
-		KeyValuesTokenProvider.register(),
-		KeyValuesCompletionProvider.register(),
-		KeyValuesSymbolProvider.register(),
-		KeyValuesFormattingProvider.register(),
-		KeyValuesSchemaHandler.register(context),
+		...registerKv(context),
 
 		// VMT extensions to KeyValues
-		VmtSchemaHandler.register(context),
-		VmtSemanticTokensProvider.register(),
-		VmtCodeActionProvider.register(),
-		VmtCompletionProvider.register(),
-		VmtHoverProvider.register(),
-		VmtLinkProvider.register(),
+		...registerVmt(context),
 
-		VpkFileSystemProvider.register(),
-		ModFilesystemProvider.register(),
-		ValveDetailEditorProvider.register(context),
-		ValveTextureEditorProvider.register(context),
-		ValveModelEditorProvider.register(context),
-
-		// VmtLinkProvider.register(),
-		// ValveMaterialEditorProvider.register(context),
-		// VmtAutocompleteProvider.register(context),
-		// VmtCodeActionProvider.register(context),
-		// VmtChangeListener.register(context),
-		MaterialBrowserManager.register(context),
+		// Various editors...
+		VDetailEditorProvider.register(context),
+		VtfEditorProvider.register(context),
+		VModelEditorProvider.register(context),
+		VmtBrowserView.register(context),
 	);
 
 	// Register auto-disposal subscriptions.

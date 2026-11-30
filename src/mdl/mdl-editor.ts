@@ -22,7 +22,7 @@ export class ValveModelDocument implements vscode.CustomDocument {
 	}
 }
 
-export class ValveModelEditorProvider implements vscode.CustomReadonlyEditorProvider {
+export class VModelEditorProvider implements vscode.CustomReadonlyEditorProvider {
 	private readonly context: vscode.ExtensionContext;
 
 	constructor(context: vscode.ExtensionContext) {

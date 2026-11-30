@@ -296,7 +296,6 @@ export class VmtHoverProvider implements vscode.HoverProvider {
 	}
 }
 
-
 export class VmtCompletionProvider implements vscode.CompletionItemProvider, vscode.InlineCompletionItemProvider {
 	static register() {
 		const self = new this();
@@ -456,6 +455,7 @@ export class VmtLinkProvider implements vscode.DocumentLinkProvider {
 
 			const linkInfo = getTypeLinkInfo(param.type);
 			if (!linkInfo) continue;
+
 			const range = new vscode.Range(document.positionAt(node.value_start), document.positionAt(node.value_end));
 			const uri = this.uriFromValuePath(linkInfo, node.value);
 
@@ -513,4 +513,15 @@ export class VmtCodeActionProvider implements vscode.CodeActionProvider {
 		}
 		return actions;
 	}
+}
+
+export default function register(context: vscode.ExtensionContext): vscode.Disposable[] {
+	return [
+		VmtSchemaHandler.register(context),
+		VmtSemanticTokensProvider.register(),
+		VmtHoverProvider.register(),
+		VmtCompletionProvider.register(),
+		VmtLinkProvider.register(),
+		VmtCodeActionProvider.register(),
+	];
 }

@@ -1,12 +1,4 @@
-import type { EditorMeta } from '../../shared/meta.js';
-
-declare global {
-	interface Window {
-		editorMeta: EditorMeta
-	}
-}
-
-class AssertionError extends Error {
+export class AssertionError extends Error {
 	name = 'AssertionError';
 }
 
@@ -20,5 +12,5 @@ export function assertExists<T>(x: T | null | undefined, message: string='Assert
 }
 
 export function mod(a: number, b: number): number {
-    return (a + b) % b;
+    return ((a % b) + b) % b;
 }
