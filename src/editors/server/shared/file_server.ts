@@ -13,38 +13,37 @@ import {
 	MsgType,
 	type ServerMsg,
 	type ClientMsg,
-	HistoryItem,
 } from './file_server_types.js';
 
-class FileDocument implements BaseCustomDocument {
-	public workingData: Uint8Array;
-	public history: HistoryItem[] = [];
+// TODO: How are file backups preserved with state?
+// Should files be preserved, or just the changes?
+//
 
+class FileDocument<State> implements BaseCustomDocument {
 	constructor(
 		public uri: vscode.Uri,
-		workingData?: Uint8Array,
-	) {
-		this.workingData = workingData ?? new Uint8Array();
-	}
+		public workingData: Uint8Array = new Uint8Array(),
+		public state: State | undefined = undefined,
+	) {}
 
 	dispose(): void {}
 }
 
-export class FileEditorProvider
+export class FileEditorProvider<State = {}>
 	extends CommonEditorProvider<
-		FileDocument,
+		FileDocument<State>,
 		BaseSessionContext,
-		ServerMsg,
-		ClientMsg
+		ServerMsg<State>,
+		ClientMsg<State>
 	>
-	implements vscode.CustomEditorProvider<FileDocument>
+	implements vscode.CustomEditorProvider<FileDocument<State>>
 {
 	async requestFileSave(uri: vscode.Uri): Promise<Uint8Array> {
 		const id = crypto.randomUUID();
 		const out = await new Promise<
 			OnMessageEvent<
-				FileDocument,
-				ClientMsg & { type: MsgType.OnFileSave }
+				FileDocument<State>,
+				ClientMsg<State> & { type: MsgType.OnFileSave }
 			>
 		>((resolve, reject) => {
 			this.awaitMessage(uri, { type: MsgType.OnFileSave, id } as const)
@@ -56,14 +55,14 @@ export class FileEditorProvider
 	}
 
 	saveCustomDocument(
-		document: FileDocument,
+		document: FileDocument<State>,
 		cancellation: vscode.CancellationToken,
 	): Thenable<void> {
 		return this.saveCustomDocumentAs(document, document.uri, cancellation);
 	}
 
 	async saveCustomDocumentAs(
-		document: FileDocument,
+		document: FileDocument<State>,
 		destination: vscode.Uri,
 		cancellation: vscode.CancellationToken,
 	): Promise<void> {
@@ -72,7 +71,7 @@ export class FileEditorProvider
 	}
 
 	async revertCustomDocument(
-		document: FileDocument,
+		document: FileDocument<State>,
 		cancellation: vscode.CancellationToken,
 	): Promise<void> {
 		
@@ -89,7 +88,7 @@ export class FileEditorProvider
 	}
 
 	async backupCustomDocument(
-		document: FileDocument,
+		document: FileDocument<State>,
 		context: vscode.CustomDocumentBackupContext,
 		cancellation: vscode.CancellationToken,
 	): Promise<vscode.CustomDocumentBackup> {
@@ -125,7 +124,7 @@ export class FileEditorProvider
 		uri: vscode.Uri,
 		openContext: vscode.CustomDocumentOpenContext,
 		token: vscode.CancellationToken,
-	): Promise<FileDocument> {
+	): Promise<FileDocument<State>> {
 		const backupUri = this.context.storageUri;
 		if (openContext.backupId && backupUri) {
 			const backupFile = backupUri.with({
@@ -149,7 +148,7 @@ export class FileEditorProvider
 		);
 	}
 
-	onMessage(document: FileDocument, msg: ClientMsg): void {
+	onMessage(document: FileDocument<State>, msg: ClientMsg<State>): void {
 		switch (msg.type) {
 			case MsgType.OnReady: {
 				return void this.sendMessage(document.uri, {

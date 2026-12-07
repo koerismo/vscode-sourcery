@@ -6,7 +6,7 @@ export function normalizePath(path: string, prepend: string = '', add_ext?: stri
 }
 
 export function read(path: string, root?: string, add_ext?: string): Promise<Response> {
-	return fetch(`http://127.0.0.1:${window.editorMeta.port}` + normalizePath(path, root, add_ext), {
+	return fetch(`http://${window.editorMeta.host}` + normalizePath(path, root, add_ext), {
 		method: 'get',
 		headers: { Authorization: window.editorMeta.authorization }
 	});

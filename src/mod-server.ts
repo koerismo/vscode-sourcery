@@ -7,6 +7,12 @@ import { normalize, extname } from 'node:path/posix';
 /** The port which the server will be hosted on. */
 export const HOST_PORT = 50001;
 
+/** The hostname which the server will validate against. */
+export const HOST_NAME = 'localhost';
+
+/** The resulting server URL. */
+export const HOST_URL = HOST_NAME + ':' + HOST_PORT;
+
 /** The auth secret. Must be provided to all web requests! */
 export const HOST_AUTH: string = (() => {
 	const arr = crypto.getRandomValues(new Uint8Array(32));
@@ -39,6 +45,7 @@ export class MountServerManager {
 	static async startup(): Promise<void> {
 		if (this.#server) return Promise.resolve();
 		outConsole.log('Starting up mod filesystem server...');
+
 		return new Promise(resolve => {
 			this.#server = createServer(async (req, res) => {
 				if (req.method === 'OPTIONS') {
@@ -47,7 +54,10 @@ export class MountServerManager {
 					return;
 				}
 
-				if (req.headers.authorization !== HOST_AUTH) {
+				if (
+					req.headers.host !== HOST_URL ||
+					req.headers.authorization !== HOST_AUTH
+				) {
 					res.writeHead(401, 'Unauthorized!');
 					res.end();
 					return;
@@ -59,42 +69,39 @@ export class MountServerManager {
 					return;
 				}
 
-				const urlObj = Uri.parse(req.url!);
-				if (!urlObj.path.match(VALID_PATH)) {
+				const uri = Uri.file(normalize(req.url!));
+
+				if (!uri.path.match(VALID_PATH)) {
 					res.writeHead(403, 'Bad url! (Invalid characters)');
 					return;
 				}
 
-				const normPath = normalize(urlObj.path.toLowerCase());
-				if (normPath.startsWith('../')) {
+				if (uri.path.startsWith('../')) {
 					res.writeHead(403, 'Bad url! (Invalid backpath)');
 					res.end();
 					return;
 				}
 
-				const fileExt = extname(normPath);
+				const fileExt = extname(uri.path);
 				if (!fileExt || !VALID_EXTS.includes(fileExt)) {
 					res.writeHead(403, 'Bad url! (Filetype must be whitelisted)');
 					res.end();
 					return;
 				}
 	
-				const out = await modFilesystem.gfs.readFile(normPath, undefined, false);
+				try {
+					const out = await modFilesystem.readFile(uri);
+					res.writeHead(200, {
+						...COMMON_HEADERS,
+						'content-length': out.length
+					});
+					res.end(out);
 
-				// No results!
-				if (!out) {
+				} catch {
+					// No results!
 					res.writeHead(404, 'File not found!', COMMON_HEADERS);
 					res.end();
-					return;
 				}
-
-				console.log('RES_OK:', req.url, COMMON_HEADERS);
-				res.writeHead(200, {
-					...COMMON_HEADERS,
-					'content-length': out.length
-				});
-
-				res.end(out);
 
 			}).listen(HOST_PORT, 'localhost', () => {
 				outConsole.log('Listening for requests!');

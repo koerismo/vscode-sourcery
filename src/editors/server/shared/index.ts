@@ -1,10 +1,6 @@
 import * as vscode from 'vscode';
 
 import { outConsole } from '@root/extension.js';
-// import { HOST_PORT, HOST_AUTH } from '@root/mod-server.js';
-// import type { EditorMeta } from './meta.js';
-// import HtmlShell from './shell.html';
-
 import { setupShell } from './shell.js';
 
 export function hashUriPath(uri: vscode.Uri): string {

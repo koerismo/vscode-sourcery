@@ -1,35 +1,9 @@
-export const enum MsgType {
-	RequestFileLoad,
-	RequestFileSave,
-	OnReady,
-	OnFileDirty,
-	OnFileSave,
-	Error,
-}
+import * as T from '../shared/file_server_types.js';
 
 export interface EditorState {
 	[key: string]: any;
+	test: number;
 }
 
-export type ServerMsg = {
-	type: MsgType.RequestFileLoad;
-	file: Uint8Array;
-	state?: EditorState;
-} | {
-	type: MsgType.RequestFileSave;
-	id: string | undefined;
-}
-
-export type ClientMsg = {
-	type: MsgType.OnReady;
-} | {
-	type: MsgType.OnFileSave;
-	file: Uint8Array;
-	state: EditorState;
-	id: string | undefined;
-} | {
-	type: MsgType.OnFileDirty;
-} | {
-	type: MsgType.Error;
-	error: string;
-};
+export type ServerMsg = T.ServerMsg<EditorState>;
+export type ClientMsg = T.ClientMsg<EditorState>;

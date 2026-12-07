@@ -1,22 +1,21 @@
-import type { EditorMeta } from '../server/shared/meta.js';
+/// <reference path="../server/shared/meta.d.ts" />
 
-declare global {
-	function acquireVsCodeApi(): {
-		postMessage<T = any>(message: T): void;
-	};
+declare function acquireVsCodeApi(): {
+	postMessage<T = any>(message: T): void;
+};
 
-	interface Window {
-		editorMeta: EditorMeta;
-	}
+declare interface Window {
+	editorMeta: EditorMeta;
 }
 
+type CSSModuleClasses = { readonly [key: string]: string }
+
 declare module '*.module.css' {
-	const v: Record<string, string>;
-	export default v;
+  const classes: CSSModuleClasses
+  export default classes
 }
 
 declare module '*.css' {
 	const v: string;
 	export default v;
 }
-

@@ -5,7 +5,7 @@ import { NodeSystem } from 'sfs-js/node';
 
 import { GetStringRegKey } from '@vscode/windows-registry';
 import { platform as getPlatform } from 'node:os';
-import { join, posix, resolve } from 'node:path';
+import { join, posix } from 'node:path';
 import { outConsole } from './extension.js';
 
 export async function getPathAutocomplete(path: string, prefix: string, qualifier?: string): Promise<vscode.CompletionItem[]> {
@@ -25,8 +25,8 @@ export async function getPathAutocomplete(path: string, prefix: string, qualifie
 	return out;
 }
 
-export function getWorkspaceUri() {
-	if (!workspace.workspaceFolders?.length) return undefined; // throw new Error('No active workspace!');
+export function getWorkspaceUri(): Uri | undefined {
+	if (!workspace.workspaceFolders?.length) return;
 	return workspace.workspaceFolders[0].uri;
 }
 
@@ -59,7 +59,6 @@ export let modFilesystem!: ModFilesystemProvider;
 export class ModFilesystemProvider implements vscode.FileSystemProvider {
 	vfs!: ReadableFileSystem;
 	gfs!: GameSystem;
-	workdir!: string;
 
 	static register() {
 		const editor = new this();
@@ -70,32 +69,36 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 	isReady() {
 		return !!(this.gfs?.state);
 	}
-	
+
 	constructor() {
 		const workspace_uri = getWorkspaceUri();
 		if (!workspace_uri) return;
 
 		const custom_root = vscode.workspace.getConfiguration('sourcery.game').get<string>('modPath');
-		const root = custom_root ? vscode.Uri.file(resolve(workspace_uri.fsPath, custom_root)) : workspace_uri;
-		if (custom_root) this.workdir = workspace_uri.fsPath;
+		const root_uri: Uri = custom_root
+			? vscode.Uri.joinPath(workspace_uri, custom_root)
+			: workspace_uri;
 
 		(async () => {
 			try {
 				// Check if gameinfo exists. vscode's api throws if it doesn't find it, so we skip the whole init.
-				await vscode.workspace.fs.stat(vscode.Uri.joinPath(root, 'gameinfo.txt'));
-				outConsole.log(`Using gameinfo at '${root.fsPath}'`);
+				await vscode.workspace.fs.stat(vscode.Uri.joinPath(root_uri, 'gameinfo.txt'));
+				outConsole.log(`Using gameinfo at '${root_uri.fsPath}'`);
 
 				this.vfs = new NodeSystem();
 				const steam_cache = findSteamCache(this.vfs);
-				this.gfs = new GameSystem(this.vfs, root.fsPath.replaceAll('\\', '/'), steam_cache);
-				this.gfs.validate().then(x => {
-					if (!x) return;
-					this.workdir ??= this.gfs.modroot;
+				this.gfs = new GameSystem(this.vfs, root_uri.fsPath.replaceAll('\\', '/'), steam_cache);
+				
+				try {
+					await this.gfs.validate();
 					vscode.window.showInformationMessage(`${this.gfs.name} initialized!`);
-				});
+				} catch (e) {
+					outConsole.error(e);
+					vscode.window.showErrorMessage(`Failed to initialize game.`);
+				}
 			}
 			catch {
-				outConsole.log(`No gameinfo found at '${root.fsPath}'`);
+				outConsole.log(`No gameinfo found within '${root_uri.fsPath}'`);
 			}
 		})();
 	}
@@ -110,40 +113,30 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 	}
 
 	async stat(uri: Uri): Promise<FileStat> {
-		console.log('stat', uri.path.toLowerCase());
-		const out = await this.gfs.stat(uri.path.toLowerCase());
-		if (out === undefined) throw new vscode.FileSystemError(`Failed to stat Mod file ${uri.path}!`);
-		return out;
+		return await this.gfs.stat(uri.path);
 	}
 
 	async readDirectory(uri: Uri): Promise<[string, FileType][]> {
-		console.log('readdir', uri.path.toLowerCase());
-		return (await this.gfs.readDirectory(uri.path.toLowerCase()))!;
+		return await this.gfs.readDirectory(uri.path);
 	}
 
-	async findFile(uri: Uri|string, qualifier?: string): Promise<string | undefined> {
-		if (typeof uri !== 'string') uri = uri.path; 
-		return this.gfs.getRealPath(uri.toLowerCase(), qualifier);
+	async findFile(uri: Uri|string, qualifier?: string): Promise<string> {
+		if (typeof uri !== 'string') uri = uri.path;
+		return this.gfs.getRealPath(uri, qualifier);
 	}
 
-	async findFileUri(uri: Uri|string, qualifier?: string): Promise<Uri|undefined> {
+	async findFileUri(uri: Uri|string, qualifier?: string): Promise<Uri> {
 		if (typeof uri !== 'string') uri = uri.path; 
 		const path = await this.gfs.getRealPath(uri.toLowerCase(), qualifier);
-		if (path === undefined) return undefined;
 		return Uri.from({ path, scheme: path.includes('.vpk') ? 'vpk' : 'file' });
 	}
 
 	createDirectory(uri: Uri): void | Thenable<void> {
-		throw new Error('Method not implemented.');
+		throw vscode.FileSystemError.NoPermissions(uri);
 	}
 
 	async readFile(uri: Uri): Promise<Uint8Array> {
-		if (!uri.path.startsWith('/'))
-			uri = uri.with({ path: '/' + uri.path });
-		console.log('readfile', uri.path.toLowerCase());
-		const out = await this.gfs.readFile(uri.path.toLowerCase());
-		if (out === undefined) throw new vscode.FileSystemError(`Failed to read Mod file ${uri.path}!`);
-		return out;
+		return await this.gfs.readFile(uri.path);
 	}
 
 	getVtfVersion(): 3 | 5 | 6 {
@@ -161,18 +154,18 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 	}
 
 	writeFile(uri: Uri, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean; }): void | Thenable<void> {
-		throw new Error('Method not implemented.');
+		throw vscode.FileSystemError.NoPermissions(uri);
 	}
 
 	delete(uri: Uri, options: { readonly recursive: boolean; }): void | Thenable<void> {
-		throw new Error('Method not implemented.');
+		throw vscode.FileSystemError.NoPermissions(uri);
 	}
 
 	rename(oldUri: Uri, newUri: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
-		throw new Error('Method not implemented.');
+		throw vscode.FileSystemError.NoPermissions();
 	}
 
 	copy?(source: Uri, destination: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
-		throw new Error('Method not implemented.');
+		throw vscode.FileSystemError.NoPermissions();
 	}
 }

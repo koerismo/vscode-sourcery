@@ -4,7 +4,7 @@ import { VSCodeSystem } from 'sfs-js/vsc';
 import { modFilesystem } from './mod-mount.js';
 import { outConsole } from './extension.js';
 
-export let vpkFileSystemProvider!: VpkFileSystemProvider;
+export let vpkFileSystem!: VpkFileSystemProvider;
 
 const vfs = new VSCodeSystem();
 
@@ -12,31 +12,39 @@ export class VpkFileSystemProvider implements vscode.FileSystemProvider {
 	cache: Record<string, VpkSystem> = {};
 	
 	static register() {
+		console.log('INITIALIZING VPK PROVIDER...');
 		const editor = new this();
-		vpkFileSystemProvider = editor;
+		vpkFileSystem = editor;
 		return vscode.workspace.registerFileSystemProvider('vpk', editor, { isReadonly: true, isCaseSensitive: false });
 	}
 
-	async initVpk(vpk_path: string) {
+	async initVpk(vpk_path: string): Promise<void> {
 		if (modFilesystem.isReady()) {
-			for (const [quals, provider] of modFilesystem.gfs.providers) {
+			for (const [, provider] of modFilesystem.gfs.providers) {
 				if (provider.kind !== 'vpk' || provider.path !== vpk_path) continue;
-				if (await provider.validate()) {
+				try {
+					await provider.validate();
 					outConsole.log('Vpk already loaded by active mod. Reusing!');
 					this.cache[vpk_path] = provider;
-					return vpk_path;
-				} else {
-					outConsole.log('Could not validate vpk currently in-use! Creating fresh...');
+					return;
+				} catch {
+					outConsole.log('Could not validate cached vpk! Re-initializing...');
 					break;
 				}
 			}
 		}
 
-		outConsole.log('Reading new vpk', vpk_path);
+		outConsole.log('Reading new vpk: ', vpk_path);
 		const newVpk = this.cache[vpk_path] = new VpkSystem(vfs, vpk_path);
-		const newVpkLoaded = await newVpk.validate();
-		outConsole.log('VPK STATE:', vpk_path, newVpkLoaded);
-		return vpk_path;
+	
+		try {
+			await newVpk.validate(true);
+		} catch (e) {
+			outConsole.error('VpkFileSystem failed:', e);
+			outConsole.log('Failed to (re)validate vpk!');
+		}
+
+		outConsole.log('VPK STATE:', vpk_path, newVpk.state);
 	}
 
 	// Copied from
@@ -46,46 +54,43 @@ export class VpkFileSystemProvider implements vscode.FileSystemProvider {
 		return this._onDidChangeFile.event;
 	}
 
-	splitPath(uri: vscode.Uri) {
-		const [vpk_path, subpath] = uri.path.split('.vpk', 2);
-		return [vpk_path + '.vpk', subpath];
+	splitPath(uri: vscode.Uri): [string, string] {
+		const idx = uri.path.indexOf('.vpk/') + 4;
+		if (idx === 3) return [uri.path, ''];
+		const vpk_path = uri.path.slice(0, idx);
+		const item_path = uri.path.slice(idx);
+		return [vpk_path, item_path];
 	}
 
 	async getVpk(vpk_path:string) {
-		if (this.cache[vpk_path] === undefined) await this.initVpk(vpk_path);
+		if (!(vpk_path in this.cache)) await this.initVpk(vpk_path);
 		return this.cache[vpk_path];
+	}
+
+	async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
+		const [vpk_path, path] = this.splitPath(uri);
+		const vpk = await this.getVpk(vpk_path);
+		return await vpk.stat(path);
+	}
+
+	async readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
+		const [vpk_path, path] = this.splitPath(uri);
+		const vpk = await this.getVpk(vpk_path);
+		return await vpk.readDirectory(path);
+	}
+
+	async readFile(uri: vscode.Uri): Promise<Uint8Array> {
+		const [vpk_path, path] = this.splitPath(uri);
+		const vpk = await this.getVpk(vpk_path);
+		return await vpk.readFile(path);
 	}
 
 	watch(uri: vscode.Uri, options: { readonly recursive: boolean; readonly excludes: readonly string[]; }): vscode.Disposable {
 		throw new Error('Method not implemented.');
 	}
 
-	async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
-		const [vpk_path, path] = this.splitPath(uri);
-		const vpk = await this.getVpk(vpk_path);
-		const file = await vpk.stat(path);
-		if (file === undefined) throw new vscode.FileSystemError(`Failed to stat Vpk file '${path}'!`);
-		return file;
-	}
-
-	async readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
-		const [vpk_path, path] = this.splitPath(uri);
-		const vpk = await this.getVpk(vpk_path);
-		const out = await vpk.readDirectory(path);
-		if (out === undefined) throw new vscode.FileSystemError(`Vpk directory ${path} does not exist!`);
-		return out;
-	}
-
 	createDirectory(uri: vscode.Uri): void | Thenable<void> {
 		throw new Error('Method not implemented.');
-	}
-
-	async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-		const [vpk_path, path] = this.splitPath(uri);
-		const vpk = await this.getVpk(vpk_path);
-		const out = await vpk.readFile(path);
-		if (out === undefined) throw new vscode.FileSystemError(`Failed to read Vpk file ${path}!`);
-		return out;
 	}
 
 	writeFile(uri: vscode.Uri, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean; }): void | Thenable<void> {

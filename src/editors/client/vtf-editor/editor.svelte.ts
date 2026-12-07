@@ -1,57 +1,43 @@
+import { FileEditorClient } from '@client/shared/file_client.js';
 import Vtf from 'vtf-js';
-import { type ServerMsg, type ClientMsg, MsgType, type EditorState } from '../../server/vtf-editor/types.js';
 
-const vscode = acquireVsCodeApi();
+export const enum Tab {
+	Resource,
+	Flags,
+}
 
-export class VtfEditorClient {
-	/** The current file being edited. */
-	file = $state.raw<Vtf | undefined>();
+interface State {
+	mip: number;
+	frame: number;
+	face: number;
+	slice: number;
+	tab: Tab;
+}
 
-	/** Used to serialize editor state for recovery. Saved/loaded alongside the active file when applicable. */
-	editorState: EditorState = $state.raw({ counter: 0 });
+export class VtfEditorClient extends FileEditorClient<State> {
+	vtf = $state.raw<Vtf | undefined>();
+	state = $state.raw<State>({
+		mip: 0,
+		frame: 0,
+		face: 0,
+		slice: 0,
+		tab: Tab.Resource,
+	});
 
-	/** Determined on file load. */
-	errorState = $state.raw<string | undefined>();
-
-	constructor() {
-		window.addEventListener('message', ev => this.onMessage(ev.data));
-		this.sendMessage({ type: MsgType.OnReady });
+	async saveFile(): Promise<Uint8Array> {
+		return new Uint8Array(await this.vtf!.encode());
 	}
 
-	async onMessage(message: ServerMsg) {
-		switch(message.type) {
-			case MsgType.RequestFileSave: {
-				if (this.file) {
-					return this.sendMessage({
-						type: MsgType.OnFileSave,
-						file: new Uint8Array(await this.file.encode()),
-						state: $state.snapshot(this.editorState),
-						id: message.id,
-					});
-				} else {
-					return this.sendMessage({
-						type: MsgType.Error,
-						error: 'No active file!',
-					});
-				}
-			}
-
-			case MsgType.RequestFileLoad: {
-				this.file = await Vtf.decode(message.file.buffer);
-				break;
-			}
-
-			default:
-				throw 'whoops';
-		}
+	async loadFile(file: Uint8Array): Promise<void> {
+		this.vtf = await Vtf.decode(file.buffer, { noClone: true });
 	}
 
-	markDirty() {
-		this.sendMessage({ type: MsgType.OnFileDirty });
+	saveState(): State {
+		return $state.snapshot(this.state);
 	}
 
-	sendMessage(message: ClientMsg) {
-		vscode.postMessage(message);
+	loadState(state: State | undefined): void {
+		if (state) this.state = state;
 	}
 }
 

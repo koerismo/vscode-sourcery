@@ -2,8 +2,9 @@ import * as vscode from 'vscode';
 import { outConsole } from '../extension.js';
 
 import { keyValuesCache, KVPart, KVPairRanged, KVSetRanged, kvTokenLegend, KVType } from '../kv/kv-document.js';
-import { getPathAutocomplete, modFilesystem } from '../mod-mount.js';
+import { getPathAutocomplete, getWorkspaceUri, modFilesystem } from '../mod-mount.js';
 import { BuiltinTextures, CompilerParamSchema, ShaderNames, ShaderPriority } from './vmt-enums.js';
+import { vpkFileSystem } from '@root/vpk-provider.js';
 
 // #region Types
 
@@ -459,8 +460,26 @@ export class VmtLinkProvider implements vscode.DocumentLinkProvider {
 			const range = new vscode.Range(document.positionAt(node.value_start), document.positionAt(node.value_end));
 			const uri = this.uriFromValuePath(linkInfo, node.value);
 
-			// Failed to find file?
-			if (!await modFilesystem.gfs.stat(uri.path)) {
+			try {
+				let foundFile = false;
+
+				if (modFilesystem.isReady()) {
+					await modFilesystem.stat(uri);
+					foundFile = true;
+				} else {
+					const fallback = this.uriToLocalFallback(document.uri, uri);
+					if (fallback) {
+						await vscode.workspace.fs.stat(fallback);
+						foundFile = true;
+					}
+				}
+
+				if (foundFile)
+					links.push({ range, target: uri });
+
+			} catch (e) {
+
+				// Failed to find file?
 				if (config.get('warnModelPath')) {
 					let link_match: RegExpMatchArray|null;
 					if (link_match = node.value.match(RE_MODEL_PATH)) errors.push({
@@ -475,10 +494,7 @@ export class VmtLinkProvider implements vscode.DocumentLinkProvider {
 					message: `Texture could not be found within game!`,
 					range
 				});
-				continue;
 			}
-
-			links.push({ range, target: uri });
 		}
 
 		LINK_ERRORS.set(document.uri, errors);
@@ -490,6 +506,20 @@ export class VmtLinkProvider implements vscode.DocumentLinkProvider {
 		value = linkInfo.root + value;
 		value = value.replaceAll(/[\\\/]+/g, '/');
 		return vscode.Uri.from({ scheme: 'mod', path: value });
+	}
+
+	/** Takes a mod path and finds a feasible fallback in the current workspace. */
+	uriToLocalFallback(origin: vscode.Uri, target: vscode.Uri): vscode.Uri | undefined {
+		if (origin.scheme === 'vpk') {
+			const [vpkPath, ] = vpkFileSystem.splitPath(origin);
+			return vscode.Uri.joinPath(
+				origin.with({ path: vpkPath }), target.path
+			);
+		} else {
+			const workspace_uri = getWorkspaceUri();
+			if (!workspace_uri) return;
+			return vscode.Uri.joinPath(workspace_uri, target.path);
+		}
 	}
 }
 

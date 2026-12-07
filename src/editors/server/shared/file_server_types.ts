@@ -7,30 +7,21 @@ export const enum MsgType {
 	Error,
 }
 
-export interface HistoryItem {
-	type: string;
-	meta: any;
-}
-
-export interface EditorState {
-	[key: string]: any;
-}
-
-export type ServerMsg = {
+export type ServerMsg<State> = {
 	type: MsgType.RequestFileLoad;
 	file: Uint8Array;
-	state?: EditorState;
+	state?: State;
 } | {
 	type: MsgType.RequestFileSave;
 	id: string | undefined;
 }
 
-export type ClientMsg = {
+export type ClientMsg<State> = {
 	type: MsgType.OnReady;
 } | {
 	type: MsgType.OnFileSave;
 	file: Uint8Array;
-	state: EditorState;
+	state: State;
 	id: string | undefined;
 } | {
 	type: MsgType.OnFileDirty;
