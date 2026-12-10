@@ -44,9 +44,6 @@ interface TypeLinkInfo {
 const RE_MODEL_PATH = /^(?:\/|\\)?props?(_\w+)?(?:\/|\\)/;
 const RE_SLASH = /[\\\/]+/g;
 
-const SCHEMA_ERRORS = vscode.languages.createDiagnosticCollection('vmt-schema');
-const LINK_ERRORS = vscode.languages.createDiagnosticCollection('vmt-links');
-
 export const enum VmtActionCodes {
 	Invalid = -1,
 	None,
@@ -131,8 +128,21 @@ export class VmtSchemaHandler {
 }
 
 export class VmtSemanticTokensProvider implements vscode.DocumentSemanticTokensProvider {
+	protected contract: vscode.Disposable;
+	protected errors: vscode.DiagnosticCollection;
+
 	static register() {
-		return vscode.languages.registerDocumentSemanticTokensProvider({ language: 'sourcery.vmt' }, new this(), kvTokenLegend);
+		return new this();
+	}
+
+	constructor() {
+		this.errors = vscode.languages.createDiagnosticCollection('vmt-schema');
+		this.contract = vscode.languages.registerDocumentSemanticTokensProvider({ language: 'sourcery.vmt' }, this, kvTokenLegend);
+	}
+
+	dispose() {
+		this.errors.dispose();
+		this.contract.dispose();
 	}
 
 	async provideDocumentSemanticTokens(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.SemanticTokens> {
@@ -150,7 +160,7 @@ export class VmtSemanticTokensProvider implements vscode.DocumentSemanticTokensP
 			}
 		}
 		else {
-			SCHEMA_ERRORS.delete(document.uri);
+			this.errors.delete(document.uri);
 		}
 		
 		return parsed.tokens;
@@ -260,7 +270,7 @@ export class VmtSemanticTokensProvider implements vscode.DocumentSemanticTokensP
 			}
 		}
 
-		SCHEMA_ERRORS.set(document.uri, errors);
+		this.errors.set(document.uri, errors);
 		return errors;
 	}
 }
@@ -297,14 +307,21 @@ export class VmtHoverProvider implements vscode.HoverProvider {
 }
 
 export class VmtCompletionProvider implements vscode.CompletionItemProvider, vscode.InlineCompletionItemProvider {
-	static register() {
-		const self = new this();
-		const ext = vscode.languages.registerCompletionItemProvider({ language: 'sourcery.vmt' }, self, '$', '%', '"', '/', '[');
-		const inl = vscode.languages.registerInlineCompletionItemProvider({ language: 'sourcery.vmt' }, self);
-		return new vscode.Disposable(() => {
-			ext.dispose();
-			inl.dispose();
-		});
+	protected contract: vscode.Disposable;
+	protected inlineContract: vscode.Disposable;
+	
+	static register(): vscode.Disposable {
+		return new this();
+	}
+
+	constructor() {
+		this.contract = vscode.languages.registerCompletionItemProvider({ language: 'sourcery.vmt' }, this, '$', '%', '"', '/', '[');
+		this.inlineContract = vscode.languages.registerInlineCompletionItemProvider({ language: 'sourcery.vmt' }, this);
+	}
+
+	dispose() {
+		this.contract.dispose();
+		this.inlineContract.dispose();
 	}
 
 	async provideInlineCompletionItems(document: vscode.TextDocument, position: vscode.Position, context: vscode.InlineCompletionContext, token: vscode.CancellationToken): Promise<vscode.InlineCompletionItem[] | undefined> {
@@ -416,20 +433,22 @@ export class VmtCompletionProvider implements vscode.CompletionItemProvider, vsc
 	}
 }
 
-export class VmtLinkProvider implements vscode.DocumentLinkProvider {
-	static register() {
-		const inst = new this();
-		const linkProvider = vscode.languages.registerDocumentLinkProvider({ language: 'sourcery.vmt' }, inst);
-		const onDocClose = vscode.workspace.onDidCloseTextDocument(inst.onDidCloseTextDocument);
+export class VmtLinkProvider implements vscode.DocumentLinkProvider, vscode.Disposable {
+	protected contract: vscode.Disposable;
+	protected links: vscode.DiagnosticCollection;
 
-		return new vscode.Disposable(() => {
-			linkProvider.dispose();
-			onDocClose.dispose();
-		});
+	static register() {
+		return new this();
 	}
 
-	onDidCloseTextDocument(document: vscode.TextDocument) {
-		LINK_ERRORS.set(document.uri, undefined);
+	constructor() {
+		this.links = vscode.languages.createDiagnosticCollection('vmt-links');
+		this.contract = vscode.languages.registerDocumentLinkProvider({ language: 'sourcery.vmt' }, this);
+	}
+
+	dispose() {
+		this.links.dispose();
+		this.contract.dispose();
 	}
 	
 	async provideDocumentLinks(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.DocumentLink[] | undefined> {
@@ -491,7 +510,7 @@ export class VmtLinkProvider implements vscode.DocumentLinkProvider {
 			}
 		}
 
-		LINK_ERRORS.set(document.uri, errors);
+		this.links.set(document.uri, errors);
 		return links;
 	}
 

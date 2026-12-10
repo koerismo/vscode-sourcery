@@ -12,7 +12,7 @@ import { splitPath } from './vpk-provider.js';
 export async function getPathAutocomplete(path: string, prefix: string, qualifier?: string): Promise<vscode.CompletionItem[]> {
 	if (!modFilesystem.isReady()) return [];
 	path = posix.normalize(join('/'+prefix, path));
-	const dir = await modFilesystem.gfs.readDirectory(path, qualifier);
+	const dir = await modFilesystem.readDirectory(path);
 	if (!dir) return [];
 
 	const out = new Array<vscode.CompletionItem>(dir.length);
@@ -82,6 +82,20 @@ function findSteamCache(fs: ReadableFileSystem): SteamCache {
 	return SteamCache.get(fs, steam_path);
 }
 
+function getCapitalizedTitle(title: string): string {
+	if (title.match(/^[^a-z]+$/)) {
+		title = title
+			.split(/([-_ ]+)/g)
+			.map((v, i) =>
+				v.length && !(i & 1)
+					? v[0].toUpperCase() + v.slice(1).toLowerCase()
+					: v,
+			)
+			.join('');
+	}
+	return title;
+}
+
 const enum Status {
 	SetupFlag = 0x40,
 	WarningFlag = 0x80,
@@ -98,31 +112,88 @@ const enum Status {
 }
 
 export let modFilesystem!: ModFilesystemProvider;
-export class ModFilesystemProvider implements vscode.FileSystemProvider {
+export class ModFilesystemProvider implements vscode.FileSystemProvider, vscode.Disposable {
+	protected contract: vscode.Disposable;  
+	protected status: vscode.StatusBarItem;
+
 	vfs!: ReadableFileSystem;
 	gfs!: GameSystem;
-	status: vscode.StatusBarItem;
+
+	private _onDidChangeFile = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+	get onDidChangeFile(): vscode.Event<vscode.FileChangeEvent[]> {
+		return this._onDidChangeFile.event;
+	}
 
 	static register() {
-		const editor = new this();
-		const reg = vscode.workspace.registerFileSystemProvider('mod', editor, { isReadonly: true, isCaseSensitive: false });
-		modFilesystem = editor;
+		return new this();
+	}
 
-		return new Disposable(() => {
-			reg.dispose();
-			editor.dispose();
-		});
+	constructor() {
+		this.contract = vscode.workspace.registerFileSystemProvider('mod', this, { isReadonly: true, isCaseSensitive: false });
+		this.status = vscode.window.createStatusBarItem('sourcery.game.status', vscode.StatusBarAlignment.Right, 0);
+		this.status.command = 'sourcery.game.configure';
+
+		const workspace_uri = getWorkspaceUri();
+		if (workspace_uri) {
+			const custom_root = vscode.workspace
+				.getConfiguration('sourcery.game')
+				.get<string>('modPath');
+			
+
+			this.setup(
+				custom_root
+					? vscode.Uri.joinPath(workspace_uri, custom_root)
+					: workspace_uri,
+			);
+		} else {
+			this.setStatus(Status.NoSetupIdle);
+		}
+	}
+
+	dispose() {
+		this.status.dispose();
+		this.contract.dispose();
+	}
+
+	protected async setup(root_uri: Uri) {
+		try {
+			// Check if gameinfo exists. vscode's api throws if it doesn't find it, so we skip the whole init.
+			await vscode.workspace.fs.stat(vscode.Uri.joinPath(root_uri, 'gameinfo.txt'));
+			outConsole.log(`Using gameinfo at '${root_uri.fsPath}'`);
+		} catch {
+			outConsole.log(`No gameinfo found within '${root_uri.fsPath}'`);
+			this.setStatus(Status.NoSetupWarning);
+			return;
+		}
+
+		try {
+			this.vfs = new NodeSystem();
+			const steam_cache = findSteamCache(this.vfs);
+			this.gfs = new GameSystem(this.vfs, root_uri.fsPath.replaceAll('\\', '/'), steam_cache);
+			await this.gfs.validate();
+
+			vscode.window.showInformationMessage(`${this.getGameTitle()} initialized!`);
+			this.setStatus(Status.SetupOk);
+		} catch (e) {
+			outConsole.error(e);
+			vscode.window.showErrorMessage(`Failed to initialize game.`);
+			this.setStatus(Status.SetupWarning);
+		}
 	}
 
 	isReady() {
 		return !!(this.gfs?.state);
 	}
 
+	getGameTitle(): string | undefined {
+		return this.gfs && getCapitalizedTitle(this.gfs.name);
+	}
+
 	setStatus(status: Status) {
 		const setupAttempted = status & Status.SetupFlag;
 		const hasWarning = status & Status.WarningFlag;
 
-		const title = this.gfs?.name ?? '';
+		const title = this.getGameTitle() ?? '';
 		const icon = setupAttempted && !hasWarning
 			? '$(se-logo-check)'
 			: '$(se-logo-x)';
@@ -148,68 +219,8 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 		this.status.show();
 	}
 
-	constructor() {
-		this.status = vscode.window.createStatusBarItem('sourcery.game.status', vscode.StatusBarAlignment.Right, 0);
-		this.status.command = 'sourcery.game.configure';
-
-		const workspace_uri = getWorkspaceUri();
-		if (!workspace_uri) {
-			this.setStatus(Status.NoSetupIdle);
-			return;
-		}
-
-		const custom_root = vscode.workspace.getConfiguration('sourcery.game').get<string>('modPath');
-		const root_uri: Uri = custom_root
-			? vscode.Uri.joinPath(workspace_uri, custom_root)
-			: workspace_uri;
-
-		(async () => {
-			try {
-				// Check if gameinfo exists. vscode's api throws if it doesn't find it, so we skip the whole init.
-				await vscode.workspace.fs.stat(vscode.Uri.joinPath(root_uri, 'gameinfo.txt'));
-				outConsole.log(`Using gameinfo at '${root_uri.fsPath}'`);
-			} catch {
-				outConsole.log(`No gameinfo found within '${root_uri.fsPath}'`);
-				this.setStatus(Status.NoSetupWarning);
-				return;
-			}
-
-			this.vfs = new NodeSystem();
-			const steam_cache = findSteamCache(this.vfs);
-			this.gfs = new GameSystem(this.vfs, root_uri.fsPath.replaceAll('\\', '/'), steam_cache);
-
-			try {
-				await this.gfs.validate();
-				vscode.window.showInformationMessage(`${this.gfs.name} initialized!`);
-				this.setStatus(Status.SetupOk);
-			} catch (e) {
-				outConsole.error(e);
-				vscode.window.showErrorMessage(`Failed to initialize game.`);
-				this.setStatus(Status.SetupWarning);
-			}
-
-		})();
-	}
-
-	dispose() {
-		this.status.dispose();
-	}
-
-	private _onDidChangeFile = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
-	get onDidChangeFile(): vscode.Event<vscode.FileChangeEvent[]> {
-		return this._onDidChangeFile.event;
-	}
-
 	watch(uri: Uri, options: { readonly recursive: boolean; readonly excludes: readonly string[]; }): Disposable {
 		throw Error('Method not implemented.');
-	}
-
-	async stat(uri: Uri): Promise<FileStat> {
-		return await this.gfs.stat(uri.path);
-	}
-
-	async readDirectory(uri: Uri): Promise<[string, FileType][]> {
-		return await this.gfs.readDirectory(uri.path);
 	}
 
 	async findFile(uri: Uri|string, qualifier?: string): Promise<string> {
@@ -221,14 +232,6 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 		if (typeof uri !== 'string') uri = uri.path; 
 		const path = await this.gfs.getRealPath(uri.toLowerCase(), qualifier);
 		return Uri.from({ path, scheme: path.includes('.vpk') ? 'vpk' : 'file' });
-	}
-
-	createDirectory(uri: Uri): void | Thenable<void> {
-		throw vscode.FileSystemError.NoPermissions(uri);
-	}
-
-	async readFile(uri: Uri): Promise<Uint8Array> {
-		return await this.gfs.readFile(uri.path);
 	}
 
 	getVtfVersion(): 3 | 5 | 6 {
@@ -245,19 +248,38 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 		}
 	}
 
-	writeFile(uri: Uri, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean; }): void | Thenable<void> {
+	async stat(uri: Uri|string): Promise<FileStat> {
+		if (typeof uri !== 'string') uri = uri.path;
+		return await this.gfs.stat(uri);
+	}
+
+	async readFile(uri: Uri|string): Promise<Uint8Array> {
+		if (typeof uri !== 'string') uri = uri.path; 
+		return await this.gfs.readFile(uri);
+	}
+
+	async readDirectory(uri: Uri|string): Promise<[string, FileType][]> {
+		if (typeof uri !== 'string') uri = uri.path;
+		return await this.gfs.readDirectory(uri);
+	}
+
+	createDirectory(uri: Uri|string): void | Thenable<void> {
 		throw vscode.FileSystemError.NoPermissions(uri);
 	}
 
-	delete(uri: Uri, options: { readonly recursive: boolean; }): void | Thenable<void> {
+	writeFile(uri: Uri|string, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean; }): void | Thenable<void> {
 		throw vscode.FileSystemError.NoPermissions(uri);
 	}
 
-	rename(oldUri: Uri, newUri: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
+	delete(uri: Uri|string, options: { readonly recursive: boolean; }): void | Thenable<void> {
+		throw vscode.FileSystemError.NoPermissions(uri);
+	}
+
+	rename(oldUri: Uri|string, newUri: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
 		throw vscode.FileSystemError.NoPermissions();
 	}
 
-	copy?(source: Uri, destination: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
+	copy?(source: Uri|string, destination: Uri, options: { readonly overwrite: boolean; }): void | Thenable<void> {
 		throw vscode.FileSystemError.NoPermissions();
 	}
 }

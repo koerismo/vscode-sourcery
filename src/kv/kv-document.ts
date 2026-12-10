@@ -83,8 +83,6 @@ export const kvTokenLegend = new vscode.SemanticTokensLegend(
 	['variable', 'string', 'keyword.control', 'meta.preprocessor', 'constant.numeric', 'comment.line', 'comment.block', 'variable', 'variable'],
 );
 
-const TOKEN_ERRORS = vscode.languages.createDiagnosticCollection('kv-tokenizer');
-
 interface KeyValuesCacheEntry {
 	tree: KVSetRanged;
 	tokens: vscode.SemanticTokens;
@@ -92,6 +90,18 @@ interface KeyValuesCacheEntry {
 };
 
 class KeyValuesCache extends ParserCache<KeyValuesCacheEntry> {
+	protected errors: vscode.DiagnosticCollection;
+
+	constructor() {
+		super();
+		this.errors = vscode.languages.createDiagnosticCollection('kv-tokenizer');
+	}
+
+	dispose(): void {
+		super.dispose();
+		this.errors.dispose();
+	}
+
 	getDocumentConfig(uri: vscode.Uri): { escapes: boolean, multilines: boolean } {
 		const vscConfig = vscode.workspace.getConfiguration('sourcery.keyvalues', uri);
 		return {
@@ -215,7 +225,7 @@ class KeyValuesCache extends ParserCache<KeyValuesCacheEntry> {
 			if (state === KVState.HasKey) push_err(key_start, key_end, ParseErrors.MissingValue);
 			if (state !== KVState.HasNone) push_kv();
 			if (node !== root) push_err(text.length, text.length+1, ParseErrors.UnclosedBracket);
-			TOKEN_ERRORS.set(doc.uri, errors);
+			this.errors.set(doc.uri, errors);
 		}
 
 		return { tree: root, tokens: tokens.build(), configHash: hashConfig(config) };
@@ -337,15 +347,21 @@ export class KeyValuesTokenProvider implements vscode.DocumentSemanticTokensProv
 }
 
 export class KeyValuesCompletionProvider implements vscode.CompletionItemProvider, vscode.InlineCompletionItemProvider {
-	static register() {
-		const self = new this();
-		const ext = vscode.languages.registerCompletionItemProvider(keyValuesLanguages, self, '"', '$', '%', '[');
-		const inl = vscode.languages.registerInlineCompletionItemProvider(keyValuesLanguages, self);
+	protected contract: vscode.Disposable;
+	protected inlineContract: vscode.Disposable;
 
-		return new vscode.Disposable(() => {
-			ext.dispose();
-			inl.dispose();
-		});
+	static register() {
+		return new this();
+	}
+
+	constructor() {
+		this.contract = vscode.languages.registerCompletionItemProvider(keyValuesLanguages, this, '"', '$', '%', '[');
+		this.inlineContract = vscode.languages.registerInlineCompletionItemProvider(keyValuesLanguages, this);
+	}
+
+	dispose() {
+		this.contract.dispose();
+		this.inlineContract.dispose();
 	}
 	
 	async provideCompletionItems(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken, context: vscode.CompletionContext): Promise<vscode.CompletionItem[] | undefined> {

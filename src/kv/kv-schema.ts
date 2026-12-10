@@ -5,25 +5,25 @@ import type { JSONSchema4 } from 'json-schema';
 import { keyValuesCache, KVAnyRanged } from './kv-document.js';
 // import { outConsole } from '../extension.js';
 
-const SCHEMA_ERRORS = vscode.languages.createDiagnosticCollection('kv-schema');
-
 export class KeyValuesSchemaHandler {
+	protected static errors = vscode.languages.createDiagnosticCollection('kv-schema');
+	protected static documentClosedListener = vscode.workspace.onDidCloseTextDocument(this.onDocumentClosed.bind(this));
 
 	static schemaTemp?: JSONSchema4 | Promise<JSONSchema4>;
 	static schemaPath?: vscode.Uri;
 
 	static register(ctx: vscode.ExtensionContext): vscode.Disposable {
 		this.schemaPath = vscode.Uri.joinPath(ctx.extensionUri, 'schemas/proxies.schema.json');
-		const onDocumentClosed = vscode.workspace.onDidCloseTextDocument(this.onDocumentClosed.bind(this));
+		return this;
+	}
 
-		return new vscode.Disposable(() => {
-			onDocumentClosed.dispose();
-			this.dispose();
-		});
+	static dispose() {
+		this.documentClosedListener.dispose();
+		this.errors.dispose();
 	}
 
 	static onDocumentClosed(document: vscode.TextDocument) {
-		SCHEMA_ERRORS.set(document.uri, undefined);
+		this.errors.set(document.uri, undefined);
 	}
 
 	static async getSchema(uri: vscode.Uri): Promise<JSONSchema4 | undefined> {
@@ -47,10 +47,6 @@ export class KeyValuesSchemaHandler {
 		return this.schemaTemp;
 	}
 
-	static dispose() {
-		SCHEMA_ERRORS.clear();
-	}
-
 	static async getSchemaCompletions(document: vscode.TextDocument, node: KVAnyRanged, isKey: boolean) {
 		const schema = await this.getSchema(document.uri);
 		if (!schema) return [];
@@ -61,13 +57,13 @@ export class KeyValuesSchemaHandler {
 		const schema = await this.getSchema(document.uri);
 	
 		if (!schema) {
-			SCHEMA_ERRORS.set(document.uri, []);
+			this.errors.set(document.uri, []);
 			return;
 		}
 
 		const parsed = await keyValuesCache.parse(document, token);
 		const diagnostics = validateDocument(document, parsed.tree, schema);
 
-		SCHEMA_ERRORS.set(document.uri, diagnostics);
+		this.errors.set(document.uri, diagnostics);
 	}
 }
