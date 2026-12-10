@@ -7,6 +7,7 @@ import { GetStringRegKey } from '@vscode/windows-registry';
 import { platform as getPlatform } from 'node:os';
 import { join, posix } from 'node:path';
 import { outConsole } from './extension.js';
+import { splitPath } from './vpk-provider.js';
 
 export async function getPathAutocomplete(path: string, prefix: string, qualifier?: string): Promise<vscode.CompletionItem[]> {
 	if (!modFilesystem.isReady()) return [];
@@ -23,6 +24,32 @@ export async function getPathAutocomplete(path: string, prefix: string, qualifie
 		};
 	}
 	return out;
+}
+
+/** Takes an origin uri and a mod path and finds a feasible fallback. */
+export function getModPathFallback(origin: vscode.Uri, modPath: string): vscode.Uri {
+	if (origin.scheme === 'vpk') {
+		const [vpkPath, ] = splitPath(origin);
+		return vscode.Uri.joinPath(
+			origin.with({ path: vpkPath }), modPath
+		);
+	} else {
+		let contentIdx: number = -1;
+		for (const folder of ['/materials/', '/models/', '/sound/', '/scripts/']) {
+			contentIdx = origin.path.indexOf(folder);
+			if (contentIdx !== -1) break;
+		}
+
+		// We found a content folder!
+		if (contentIdx !== -1) {
+			const rootPath = origin.path.slice(0, contentIdx);
+			return origin.with({ path: rootPath + '/' + modPath });
+		}
+
+		// Worst case, we fall back to the workspace folder and then to the local folder.
+		const workspaceFolder = vscode.workspace.getWorkspaceFolder(origin);
+		return vscode.Uri.joinPath(workspaceFolder?.uri ?? origin, modPath);
+	}
 }
 
 export function getWorkspaceUri(): Uri | undefined {
@@ -55,24 +82,81 @@ function findSteamCache(fs: ReadableFileSystem): SteamCache {
 	return SteamCache.get(fs, steam_path);
 }
 
+const enum Status {
+	SetupFlag = 0x40,
+	WarningFlag = 0x80,
+
+	/** No setup attempted, no reliant features used. */
+	NoSetupIdle = 0,
+	/** No setup attempted, but reliant features have been used. */
+	NoSetupWarning = WarningFlag,
+
+	/** Setup success. */
+	SetupOk = SetupFlag,
+	/** Setup failed. */
+	SetupWarning = SetupFlag | WarningFlag,
+}
+
 export let modFilesystem!: ModFilesystemProvider;
 export class ModFilesystemProvider implements vscode.FileSystemProvider {
 	vfs!: ReadableFileSystem;
 	gfs!: GameSystem;
+	status: vscode.StatusBarItem;
 
 	static register() {
 		const editor = new this();
+		const reg = vscode.workspace.registerFileSystemProvider('mod', editor, { isReadonly: true, isCaseSensitive: false });
 		modFilesystem = editor;
-		return vscode.workspace.registerFileSystemProvider('mod', editor, { isReadonly: true, isCaseSensitive: false });
+
+		return new Disposable(() => {
+			reg.dispose();
+			editor.dispose();
+		});
 	}
 
 	isReady() {
 		return !!(this.gfs?.state);
 	}
 
+	setStatus(status: Status) {
+		const setupAttempted = status & Status.SetupFlag;
+		const hasWarning = status & Status.WarningFlag;
+
+		const title = this.gfs?.name ?? '';
+		const icon = setupAttempted && !hasWarning
+			? '$(se-logo-check)'
+			: '$(se-logo-x)';
+
+		this.status.text = title ? icon + ' ' + title : icon;
+		this.status.backgroundColor = hasWarning
+			? new vscode.ThemeColor('statusBarItem.warningBackground')
+			: undefined;
+
+		switch (status) {
+			case Status.NoSetupIdle:
+			case Status.NoSetupWarning:
+				this.status.tooltip = 'No Game Mounted';
+				break;
+			case Status.SetupOk:
+				this.status.tooltip = 'Game Mounted';
+				break;
+			case Status.SetupWarning:
+				this.status.tooltip = 'Game Failed to Mount';
+				break;
+		}
+
+		this.status.show();
+	}
+
 	constructor() {
+		this.status = vscode.window.createStatusBarItem('sourcery.game.status', vscode.StatusBarAlignment.Right, 0);
+		this.status.command = 'sourcery.game.configure';
+
 		const workspace_uri = getWorkspaceUri();
-		if (!workspace_uri) return;
+		if (!workspace_uri) {
+			this.setStatus(Status.NoSetupIdle);
+			return;
+		}
 
 		const custom_root = vscode.workspace.getConfiguration('sourcery.game').get<string>('modPath');
 		const root_uri: Uri = custom_root
@@ -84,23 +168,31 @@ export class ModFilesystemProvider implements vscode.FileSystemProvider {
 				// Check if gameinfo exists. vscode's api throws if it doesn't find it, so we skip the whole init.
 				await vscode.workspace.fs.stat(vscode.Uri.joinPath(root_uri, 'gameinfo.txt'));
 				outConsole.log(`Using gameinfo at '${root_uri.fsPath}'`);
-
-				this.vfs = new NodeSystem();
-				const steam_cache = findSteamCache(this.vfs);
-				this.gfs = new GameSystem(this.vfs, root_uri.fsPath.replaceAll('\\', '/'), steam_cache);
-				
-				try {
-					await this.gfs.validate();
-					vscode.window.showInformationMessage(`${this.gfs.name} initialized!`);
-				} catch (e) {
-					outConsole.error(e);
-					vscode.window.showErrorMessage(`Failed to initialize game.`);
-				}
-			}
-			catch {
+			} catch {
 				outConsole.log(`No gameinfo found within '${root_uri.fsPath}'`);
+				this.setStatus(Status.NoSetupWarning);
+				return;
 			}
+
+			this.vfs = new NodeSystem();
+			const steam_cache = findSteamCache(this.vfs);
+			this.gfs = new GameSystem(this.vfs, root_uri.fsPath.replaceAll('\\', '/'), steam_cache);
+
+			try {
+				await this.gfs.validate();
+				vscode.window.showInformationMessage(`${this.gfs.name} initialized!`);
+				this.setStatus(Status.SetupOk);
+			} catch (e) {
+				outConsole.error(e);
+				vscode.window.showErrorMessage(`Failed to initialize game.`);
+				this.setStatus(Status.SetupWarning);
+			}
+
 		})();
+	}
+
+	dispose() {
+		this.status.dispose();
 	}
 
 	private _onDidChangeFile = new vscode.EventEmitter<vscode.FileChangeEvent[]>();

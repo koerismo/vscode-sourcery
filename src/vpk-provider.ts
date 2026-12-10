@@ -8,6 +8,14 @@ export let vpkFileSystem!: VpkFileSystemProvider;
 
 const vfs = new VSCodeSystem();
 
+export function splitPath(uri: vscode.Uri): [string, string] {
+	const idx = uri.path.indexOf('.vpk/') + 4;
+	if (idx === 3) return [uri.path, ''];
+	const vpk_path = uri.path.slice(0, idx);
+	const item_path = uri.path.slice(idx);
+	return [vpk_path, item_path];
+}
+
 export class VpkFileSystemProvider implements vscode.FileSystemProvider {
 	cache: Record<string, VpkSystem> = {};
 	
@@ -39,12 +47,11 @@ export class VpkFileSystemProvider implements vscode.FileSystemProvider {
 	
 		try {
 			await newVpk.validate(true);
+			outConsole.log('Vpk validated!');
 		} catch (e) {
 			outConsole.error('VpkFileSystem failed:', e);
 			outConsole.log('Failed to (re)validate vpk!');
 		}
-
-		outConsole.log('VPK STATE:', vpk_path, newVpk.state);
 	}
 
 	// Copied from
@@ -54,33 +61,25 @@ export class VpkFileSystemProvider implements vscode.FileSystemProvider {
 		return this._onDidChangeFile.event;
 	}
 
-	splitPath(uri: vscode.Uri): [string, string] {
-		const idx = uri.path.indexOf('.vpk/') + 4;
-		if (idx === 3) return [uri.path, ''];
-		const vpk_path = uri.path.slice(0, idx);
-		const item_path = uri.path.slice(idx);
-		return [vpk_path, item_path];
-	}
-
 	async getVpk(vpk_path:string) {
 		if (!(vpk_path in this.cache)) await this.initVpk(vpk_path);
 		return this.cache[vpk_path];
 	}
 
 	async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
-		const [vpk_path, path] = this.splitPath(uri);
+		const [vpk_path, path] = splitPath(uri);
 		const vpk = await this.getVpk(vpk_path);
 		return await vpk.stat(path);
 	}
 
 	async readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
-		const [vpk_path, path] = this.splitPath(uri);
+		const [vpk_path, path] = splitPath(uri);
 		const vpk = await this.getVpk(vpk_path);
 		return await vpk.readDirectory(path);
 	}
 
 	async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-		const [vpk_path, path] = this.splitPath(uri);
+		const [vpk_path, path] = splitPath(uri);
 		const vpk = await this.getVpk(vpk_path);
 		return await vpk.readFile(path);
 	}

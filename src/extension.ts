@@ -24,6 +24,7 @@ import revealOriginal from './commands/reveal-original.js';
 import openVpk from './commands/open-vpk.js';
 import retargetVtf from './commands/retarget-vtf.js';
 import { revealGamePath } from './commands/reveal-file.js';
+import { configureGame } from './commands/game-configure.js';
 import { renameModel, compileModel } from './commands/model-utils.js';
 import { createNewDetail } from './commands/detail-utils.js';
 import openVmtBrowser from './commands/open-browser.js';
@@ -76,6 +77,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// Register auto-disposal subscriptions.
 	context.subscriptions.push(
 		vscode.commands.registerCommand('sourcery.vpk.open', openVpk),
+		vscode.commands.registerCommand('sourcery.game.configure', configureGame),
 		vscode.commands.registerCommand('sourcery.game.revealFile', revealOriginal),
 		vscode.commands.registerCommand('sourcery.game.revealRoot', revealGamePath),
 		vscode.commands.registerCommand('sourcery.game.copy', copyFiles),

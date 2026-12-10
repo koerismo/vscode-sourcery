@@ -13,7 +13,7 @@ export class KeyValuesSchemaHandler {
 	static schemaPath?: vscode.Uri;
 
 	static register(ctx: vscode.ExtensionContext): vscode.Disposable {
-		this.schemaPath = ctx.extensionUri.with({ path: ctx.extensionUri.path + '/schemas/proxies.schema.json' });
+		this.schemaPath = vscode.Uri.joinPath(ctx.extensionUri, 'schemas/proxies.schema.json');
 		const onDocumentClosed = vscode.workspace.onDidCloseTextDocument(this.onDocumentClosed.bind(this));
 
 		return new vscode.Disposable(() => {

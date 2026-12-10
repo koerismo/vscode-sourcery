@@ -1,0 +1,17 @@
+{
+	"properties": {
+		"GameInfo": {
+			"properties": {
+				"game": { "type": "string" },
+				"title": { "type": "string" },
+				"title2": { "type": "string" },
+				"type": { "type": "string", "enum": ["singleplayer", "multiplayer_only"] },
+				"developer": { "type": "string" },
+				"developer_url": { "type": "string", "format": "url" },
+				"manual": { "type": "string", "format": "url" },
+				"GameData": { "type": "string", "format": "path", "accepts": "*.fgd", root },
+
+			}
+		}
+	}
+}

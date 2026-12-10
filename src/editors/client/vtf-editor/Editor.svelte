@@ -27,25 +27,7 @@
 		} else {
 			viewport.unload();
 		}
-	})
-		
-	/* $effect(() => {
-		if (!canvas || !ctx) return;
-
-		
-
-		if (!client.vtf) {
-			ctx.clearRect(0, 0, canvas.width, canvas.height);
-			return;
-		}
-
-		const image = client.vtf.body.getImage(0, 0, 0, 0).coerce(Uint8Array);
-		const imdata = new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
-
-		canvas.width = image.width;
-		canvas.height = image.height;
-		ctx.putImageData(imdata, 0, 0);
-	}); */
+	});
 
 </script>
 

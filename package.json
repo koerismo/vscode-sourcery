@@ -104,6 +104,12 @@
 		],
 		"commands": [
 			{
+				"command": "sourcery.game.configure",
+				"title": "Configure Game",
+				"category": "Game",
+				"icon": "$(se-logo)"
+			},
+			{
 				"command": "sourcery.game.revealFile",
 				"icon": "$(file-symlink-file)",
 				"title": "Reveal Original File"
@@ -152,6 +158,36 @@
 				"category": "Texture"
 			}
 		],
+		"icons": {
+			"se-logo": {
+				"description": "Source Engine",
+				"default": {
+					"fontPath": "icons/dist/codicon.ttf",
+					"fontCharacter": "\\f101"
+				}
+			},
+			"se-logo-x": {
+				"description": "Source Engine Error",
+				"default": {
+					"fontPath": "icons/dist/codicon.ttf",
+					"fontCharacter": "\\f102"
+				}
+			},
+			"se-logo-question": {
+				"description": "Source Engine Unknown",
+				"default": {
+					"fontPath": "icons/dist/codicon.ttf",
+					"fontCharacter": "\\f103"
+				}
+			},
+			"se-logo-check": {
+				"description": "Source Engine Success",
+				"default": {
+					"fontPath": "icons/dist/codicon.ttf",
+					"fontCharacter": "\\f104"
+				}
+			}
+		},
 		"menus": {
 			"explorer/context": [
 				{
@@ -287,6 +323,17 @@
 						"```\nkey {\n\tabc 123\n}\n```"
 					],
 					"default": "K&R"
+				},
+				"sourcery.keyvalues.schemas": {
+					"description": "A list of globs and their associated schemas.",
+					"type": "object",
+					"default": {
+						"gameinfo.txt": "builtin://gameinfo.schema.json",
+						"scripts/sounds/*.txt": "builtin://soundscript.schema.json"
+					},
+					"additionalProperties": {
+						"type": "string"
+					}
 				}
 			}
 		}
@@ -306,8 +353,8 @@
 		"@types/three": "^0.183.1",
 		"@types/vscode": "^1.146.0",
 		"@types/vscode-webview": "^1.57.5",
-		"@typescript-eslint/eslint-plugin": "^8.74.0",
-		"@typescript-eslint/parser": "^8.74.0",
+		"@typescript-eslint/eslint-plugin": "^8.75.0",
+		"@typescript-eslint/parser": "^8.75.0",
 		"@vscode-elements/elements-lite": "^0.4.0",
 		"@vscode/codicons": "^0.0.45",
 		"@vscode/test-electron": "^2.5.2",
@@ -326,8 +373,8 @@
 		"sfs-js": "link:../sfs-js",
 		"source-engine-model-loader": "github:gkjohnson/source-engine-model-loader",
 		"stupid-buffer": "^1.0.3",
-		"svelte": "^5.59.2",
-		"svelte-preprocess": "^6.0.5",
+		"svelte": "^5.60.2",
+		"svelte-preprocess": "^6.0.6",
 		"three": "^0.183.2",
 		"typescript": "^5.9.3",
 		"vtf-js": "link:../vtf-js"
